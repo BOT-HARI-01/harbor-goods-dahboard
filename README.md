@@ -1,289 +1,161 @@
 # Harbor Goods Sales Dashboard
 
-A take-home sales dashboard for Harbor Goods, built with Next.js App Router, TypeScript, Prisma and PostgreSQL, deployed on Vercel with Supabase.
+Take-home assessment for Harbor Goods. A server-rendered sales dashboard built with Next.js 16 (App Router, TypeScript), Prisma 6 and PostgreSQL, with plain CSS and Recharts. It is deployed on Vercel with Supabase.
 
-**Live demo:** https://harbor-goods-dashboard.vercel.app
-
-The dashboard is server-rendered and fully URL-driven: every filter, chart cross-filter, table sort, search and page is shareable. It shows period-over-period KPIs, revenue and order charts, an interactive weekday-by-hour heatmap, a sortable orders table and a CSV export that follows the current view.
+**Live demo:** https://harbor-goods-dashboard.vercel.app (no sign-in required)  
+**Source:** https://github.com/BOT-HARI-01/harbor-goods-dahboard
 
 ![Harbor Goods sales dashboard](docs/overview.png)
 
-## Stack
+## Run on a fresh copy
 
-- Next.js 16 (App Router, Server Components), React 19, TypeScript
-- Prisma 6 with PostgreSQL (local Docker database, Supabase in production)
-- Recharts for the line and stacked bar charts
-- Plain CSS with custom properties; no UI kit or CSS framework
-- Fraunces and Manrope from Google Fonts via `next/font`
-- Lucide icons
-- Vitest and `csv-parse` for tests and import parsing
-
-## Run locally
-
-### Prerequisites
-
-- Node.js 20.9 or newer (developed on Node 24)
-- Docker (or any PostgreSQL 14+ database)
-- npm
-
-### 1. Start PostgreSQL
+Prerequisites: Node.js 20.9 or newer (tested on Node 24), npm, and Docker (or any PostgreSQL 14+ database).
 
 ```bash
+# 1. Start a local PostgreSQL 16 database on port 5433
 docker run --name harbor-db \
   -e POSTGRES_USER=harbor \
   -e POSTGRES_PASSWORD=harbor \
   -e POSTGRES_DB=harbor_goods \
   -p 5433:5432 -d postgres:16-alpine
-```
 
-Both the user and password are `harbor` for this local container and match `.env.example`. They are local development credentials, not production ones. Port 5433 avoids clashing with a local Postgres on 5432. If the container already exists, run `docker start harbor-db`. If you change the port, update `DATABASE_URL` and `DIRECT_URL` in `.env` to match.
-
-### 2. Configure the environment
-
-```bash
+# 2. Configure the environment (points at the container above)
 cp .env.example .env
+
+# 3. Install, apply migrations, import the CSV, start
+npm install          # also runs postinstall: prisma generate
+npm run db:deploy    # applies prisma/migrations (uses DIRECT_URL)
+npm run db:seed      # imports data/orders.csv and writes the import report
+npm run dev          # http://localhost:3000
 ```
 
-`.env.example` points at the Docker database above. `.env` is gitignored.
+The Docker user, password and database (`harbor`, `harbor`, `harbor_goods`) are local development values only and match `.env.example`. Port 5433 avoids clashing with a local Postgres on 5432; if you change it, update `DATABASE_URL` and `DIRECT_URL` in `.env`. If the container already exists, use `docker start harbor-db`. The seed replaces the `orders` table contents and is safe to rerun. `.env` is gitignored.
 
-### 3. Install, migrate, import, run
+## Live deployment (Supabase + Vercel)
 
-```bash
-npm install          # also generates the Prisma client
-npm run db:deploy    # applies prisma/migrations
-npm run db:seed      # imports data/orders.csv
-npm run dev
-```
+The live demo runs on Vercel Functions in Tokyo (`hnd1`) against a Supabase PostgreSQL database in `ap-northeast-1`. To reproduce it:
 
-Open http://localhost:3000.
-
-The seed command prints a summary and is safe to rerun: it replaces the `orders` table contents with a fresh import. It reads `data/orders.csv`, which is committed so a fresh clone works.
-
-## Deploy to Supabase and Vercel
-
-The live demo at https://harbor-goods-dashboard.vercel.app runs on Vercel Functions in Tokyo (`hnd1`) against a Supabase PostgreSQL database in `ap-northeast-1`. These are the steps to reproduce that setup on your own accounts.
-
-### 1. Supabase
-
-1. Create a Supabase project.
-2. In the project's database settings, copy the direct connection string (port 5432) and the transaction pooler connection string (port 6543).
-3. Set these in `.env` locally or in Vercel's project environment variables:
+1. **Create a Supabase project** and copy its direct connection string (port 5432) and transaction pooler connection string (port 6543). URL-encode special characters in the password (`&` as `%26`, `*` as `%2A`). Set these locally or in Vercel:
 
 ```dotenv
-# Transaction pooler, used by the app at runtime
+# Runtime: transaction pooler
 DATABASE_URL="postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres?pgbouncer=true&connection_limit=5"
 
-# Direct connection, used by Prisma migrations
+# Migrations: direct connection
 DIRECT_URL="postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres"
 ```
 
-`connection_limit=5` is intentional. The dashboard issues a few parallel reads per request (filter options, import report, current and previous orders), so a pool of 1 starved those reads and hit Prisma's 10-second pool timeout against the remote pooler. If your Supabase project is not in `ap-northeast-1`, also change the Vercel function region in `vercel.json`; it is set to `hnd1` (Tokyo) to sit beside the database used for this project.
+`connection_limit=5` is deliberate: the page runs a few parallel reads per request, and a pool of 1 caused Prisma `P2024` pool timeouts against the remote pooler.
 
-4. Against the Supabase environment (from your machine, with `.env` pointed at Supabase), create the schema and seed once:
+2. **Create the schema and seed once** with the Supabase environment active:
 
 ```bash
 npm run db:deploy
 npm run db:seed
 ```
 
-`db:deploy` uses `DIRECT_URL` for migrations. `db:seed` replaces the `orders` table contents, so run it once or when you intend to reset the data.
+3. **Deploy on Vercel.** Import the repository, add `DATABASE_URL` and `DIRECT_URL` to Production and Preview, and deploy. `postinstall` runs `prisma generate`; no database connection is needed at build time because the page and export route are dynamic.
 
-### 2. Vercel
+`vercel.json` sets the function region to `hnd1` for the `ap-northeast-1` database; change it if your Supabase project is elsewhere. The current deployment was made with the Vercel CLI, so future pushes need either the Git integration connected in Vercel or `vercel --prod`.
 
-1. Push this repository to GitHub and import it in Vercel. The default build command (`next build`) and install command work; `postinstall` runs `prisma generate`. `vercel.json` sets the function region to `hnd1` (Tokyo) for the `ap-northeast-1` Supabase database.
-2. Add `DATABASE_URL` and `DIRECT_URL` to the Vercel project for Production (and Preview/Development if needed). No other environment variables are required.
-3. Deploy. The page and the export route are dynamic (`force-dynamic`) and query the database on each request, so no database connection is needed at build time.
-4. Make sure step 1.4 above has been run for the production database before opening the live URL.
+## Brief checklist
 
-## What is in the dashboard
+What `BRIEF.pdf` asks for, and where this submission handles it.
 
-### Filters and comparison
-
-- Period presets (`2026`, `2025`, `All dates`) and a custom from/to date range. The valid range is 1 Jan 2025 to 31 Dec 2026, the bounds of the data.
-- Channel, category and city filters, including `Unknown` for orders with no city.
-- The default view is 1 Jan to 31 Dec 2026. The previous period is the same number of days immediately before the selected range. For the default view that is 1 Jan to 31 Dec 2025.
-- A comparison bar above the KPIs shows both windows, for example `Selected period 1 Jan - 31 Dec 2026 vs previous 365 days 1 Jan - 31 Dec 2025`. The KPI notes and line chart legend, panel subtitle, tooltip and data table repeat the exact previous window so the comparison is clear without opening a tooltip.
-- If the previous window falls entirely before the imported data, the comparison bar and chart say so and the KPIs show `No prior-period data`.
-- Every active filter appears as a removable chip under the top bar. `Clear all` and `Reset filters` return to the default view.
-
-### Cross-filtering
-
-The category bars, channel legend and channel bar segments, and non-empty heatmap squares are interactive:
-
-- Select a category bar to filter the dashboard by that category. The category chart keeps showing all categories (it leaves its own dimension unfiltered) and highlights the selected bar, so the view never collapses to one bar. Select it again to clear it.
-- Select a channel legend item or a stacked bar segment to filter by that channel. The channel chart leaves its own dimension unfiltered, dims other channels and highlights the selected one. Select it again to clear it.
-- Select a heatmap square to filter by that weekday and hour (`weekday` and `hour` in the URL, Monday = 0). The heatmap keeps plotting the full grid and marks the selected square. Select it again to clear it. Only squares with at least one order are buttons; empty squares still show a tooltip.
-- The KPIs, revenue line chart, orders table and CSV export always use the full combination of active filters. When one dimension is filtered, its own chart excludes only that dimension so you can switch selections in place.
-
-### KPIs
-
-All five cards compare the selected period with the previous period. Deltas and notes use the exact previous date window.
-
-| Card | Definition |
+| Brief requirement | This submission |
 | --- | --- |
-| Revenue | Sum of `amount_inr` for Delivered and Shipped orders |
-| Orders | Count of Delivered and Shipped orders |
-| Average order value | Revenue divided by Delivered and Shipped orders |
-| Return rate | Returned divided by Delivered plus Returned orders |
-| Average delivery time | Mean calendar days from `ordered_at` to `delivered_on`, for orders with a delivery date |
+| Working dashboard matching the two supplied screenshots | Built and live. KPI values match the 2026 overview and Website + Bengaluru filtered screenshots (see Metric rules). |
+| How the numbers work | Metric rules and display below defines all five metrics, previous period, chart and table scopes, Indian time and INR L/Cr formatting. |
+| Managers can find out why | Cross-filtering, count and share tooltips, table search/sort/status pills and filtered CSV export. |
+| GitHub repository + README with run steps, decisions, what does not work | Repository linked above; this file covers Run, Deploy, Main decisions and Known limitations. |
+| Live link (optional); test accounts only if sign-in is needed | Live demo above; no sign-in and no test accounts are needed. |
+| Demo video (optional, 3 to 5 minutes) | Not recorded. |
+| Say which AI tools and templates were used | AI tools and templates used below. |
+| Commit as you go and never commit passwords or API keys | Small checkpoint commits; `.env` is gitignored; deployment secrets are stored only in Vercel environment variables. |
+| Without a live link, reviewers run the app from the README | Verified from a clean archive: `npm ci`, both migrations on an empty PostgreSQL 16 database, seed, lint, typecheck, tests and production build. |
 
-Notes on the delta calculation:
+## Metric rules and display
 
-- Revenue, Orders and Average order value show a relative percentage change.
-- Return rate shows a percentage-point change.
-- Average delivery time shows the change in days.
-- Percentage-point and day deltas subtract the one-decimal headline values, so the displayed change always agrees with the two numbers a reader sees (for example `9.2%` versus `8.7%` is `+0.5 pts`).
-- When the previous value is missing or zero, the card shows `No prior-period data`. Null current values (for example no delivered orders in a tiny selection) are shown as `-` with an explanatory note.
+These rules match `BRIEF.pdf` and the supplied screenshots. The overview column is 1 Jan to 31 Dec 2026 with no filters; the filtered column is Website orders from Bengaluru over the same dates.
 
-Every KPI card has an info button next to its title. Hovering or focusing it opens a calculation popover with the formula, the exact values behind both periods and the arithmetic behind the displayed change. For example, the default view opens Average delivery time as:
+| Metric | How it is calculated | Overview 2026 | Website + Bengaluru |
+| --- | --- | --- | --- |
+| Revenue | Sum of `amount_inr` for Delivered and Shipped orders | ₹1.61 Cr | ₹15.7 L |
+| Orders | Count of Delivered and Shipped orders | 3,573 | 326 |
+| Average order value | Revenue divided by Orders | ₹4,495 | ₹4,830 |
+| Return rate | Returned divided by (Delivered + Returned) | 9.2% | 9.0% |
+| Average delivery time | Mean of `delivered_on` minus the date in `ordered_at`, in days, for orders with a delivery date | 3.4 days | 3.2 days |
 
-- `1 Jan - 31 Dec 2026`: 13,155 total delivery days / 3,904 orders with a delivery date = 3.3696 days (shown as 3.4 days)
-- `1 Jan - 31 Dec 2025`: 9,654 total delivery days / 2,831 orders with a delivery date = 3.4101 days (shown as 3.4 days)
-- Change shown: `0.0 days`, because the delta subtracts the rounded headline values (`3.4 - 3.4 = 0.0 days`). The unrounded difference is `-0.0405 days`, about 58 minutes faster, which rounds to no visible change at one decimal place.
+**Chart and table scope.** All four charts and the KPI cards count Delivered and Shipped orders only. The Orders table shows every order, whatever its status. In the default 2026 view the table holds 4,202 orders while the Orders KPI counts 3,573 (3,543 Delivered + 30 Shipped; the remaining 361 Returned and 268 Cancelled make up the 4,202). The table header, footer and status pills state this in the UI so the difference is not mistaken for a bug.
 
-Other cards show the same level of detail: revenue totals and order counts, the Delivered and Shipped split, average order value with the exact division result, and return rate with the Returned and Delivered + Returned counts. If a period has no orders or no relevant sample, the popover says so instead of showing invented zeros or divisions.
+**Previous period.** The comparison window is the same number of days immediately before the selected dates. Both exact windows are shown in the comparison bar above the KPIs, in each KPI note and calculation popover, and in the revenue chart legend, tooltip and data table. If the previous window falls before the imported data, the KPI notes read `No prior-period data` and the comparison bar says no earlier data exists in the dataset.
 
-### Charts
+**Time and currency.** `ordered_at` is used as the supplied wall-clock time in Indian time and is never converted, so dates, weekday and hour stay the same regardless of server timezone. Amounts use Indian grouping and L/Cr units: ₹1 L is 1,00,000 and ₹1 Cr is 1,00,00,000 (for example ₹1.61 Cr = ₹1,60,62,400).
 
-- **Revenue by month**: Delivered and Shipped revenue for each calendar month in the selected range, with the previous period drawn on the same month axis by day offset. This keeps the lines aligned even when the selected range does not start on the first of a month or spans two years.
-- **Revenue by category**: Delivered and Shipped revenue by category, sorted descending, with each category's share of the plotted category revenue. Rows are links that toggle the category filter.
-- **Orders by channel**: Delivered and Shipped order counts by month stacked by channel. The tooltip shows exact counts and each channel's share of the month, plus the month's share of all plotted orders. Legend items and bar segments toggle the channel filter.
-- **When people order**: a weekday by hour heatmap of Delivered and Shipped order counts, using the wall-clock India time supplied in the file. Hover or keyboard focus shows a tooltip with the exact count and share of plotted orders; the line above the grid repeats the same information. The color scale is relative to the busiest square in the current heatmap scope.
-- Each chart has a `View chart data` disclosure with an accessible table (the heatmap's table is screen-reader only, since each square is individually labelled).
+**Deltas and rounding.** Revenue, Orders and Average order value show relative percentage changes; Return rate shows percentage points; Average delivery time shows days. Percentage-point and day deltas subtract the one-decimal values shown on the cards so the change agrees with the two headline numbers. Each KPI card has an info button: hover or keyboard focus opens a popover with the formula, the exact inputs for both periods and the arithmetic. For example, in the default view average delivery time is 13,155 / 3,904 = 3.3696 days for 2026 and 9,654 / 2,831 = 3.4101 days for 2025. Both display as 3.4 days, so the shown change is 3.4 - 3.4 = 0.0 days, while the unrounded difference is -0.0405 days (about 58 minutes faster). The popover explains this on the card.
 
-### Orders table
+## What is on the dashboard
 
-- Shows every order in the current selection, whatever its status, newest first by default. This is deliberately different from the Orders KPI and the charts, which count Delivered and Shipped only.
-- To prevent that from looking like a bug, the table header includes a scope note with both numbers, the footer repeats the scope next to the row count, and the quick status pills show how the all-status total splits.
-  - Default 2026 view: the table holds 4,202 orders; the Orders KPI counts 3,573 Delivered + Shipped orders.
-- Columns: Order, Ordered, Channel, Category, City, Units, Amount, Status, Delivered. Every column is sortable via the header link; Amount, Status and Delivered are the most useful for review. Missing delivery dates always sort last.
-- Status pills (`All`, `Delivered`, `Shipped`, `Returned`, `Cancelled`) show counts over the current dashboard selection and search, and toggle the status filter. They stay in sync with the status dropdown.
-- Search matches an order ID substring, case-insensitively. Search applies on Enter or the search button. An unsubmitted draft is discarded as soon as any applied filter, status, sort or page changes, so the box never shows text that is not reflected in the table.
-- Pagination shows 8 rows per page with a compact page list.
-- When no rows match, the table shows an empty state with a button to clear the search and status, or to reset all filters if there are no table-specific filters. CSV export is disabled in that state.
+- **Filters and comparison.** Period presets (`2026`, `2025`, `All dates`), a custom date range within 1 Jan 2025 to 31 Dec 2026, and channel, category and city filters (blank cities are `Unknown`). All state lives in the URL. Active filters appear as removable chips under the top bar; `Clear all` and `Reset filters` return to the default view.
+- **Cross-filtering.** Select a category bar, a channel legend item or bar segment, or a non-empty heatmap square to filter the rest of the dashboard; select it again to clear it. Each of those charts leaves its own dimension unfiltered while a filter is active, so it keeps showing all options and highlights the selection instead of collapsing. KPIs, the revenue line, table and export always use the full filter combination.
+- **Charts.** Revenue by month (previous period mapped by day offset), revenue by category with share of category revenue, monthly orders stacked by channel, and a weekday by hour order heatmap. Tooltips show exact counts and percentage shares for the stacked bars and heatmap; every chart also has an accessible data table.
+- **Orders table.** Lists every order in the current selection, newest first. Every column sorts, Amount/Status/Delivered are the main review columns, order ID search applies on Enter or the search button, and status pills toggle the status filter with counts for the current selection. Eight rows per page.
+- **CSV export.** `Export CSV` downloads every row matching the current dashboard filters, chart cross-filters, search, status and sort, not just the visible page. With zero matches the button is disabled; calling `/api/export` directly returns a valid header-only CSV with `X-Export-Count: 0` (matching rows are counted in `X-Export-Count` on normal responses).
 
-### CSV export
+## Data notes
 
-- `Export CSV` downloads every row matching the current dashboard filters, chart cross-filters, search, status and sort order, not just the visible page. Page number is not part of the export.
-- The CSV uses the source columns, a UTF-8 BOM and CRLF line endings, so it opens cleanly in Excel.
-- Zero-match case: the button is disabled with a `No matching orders to export` tooltip. If `/api/export` is called directly with filters that match nothing, it returns a valid header-only CSV, status 200, and `X-Export-Count: 0`. Successful responses include `X-Export-Count` with the row count.
+- Source: `data/orders.csv`, the supplied file (7,246 data rows plus header). The seed imports 7,206 unique orders from 1 Jan 2025 to 31 Dec 2026.
+- 40 exact duplicate rows are skipped, keeping the first. 25 imported orders have a blank city, stored as `NULL`, shown as `Not recorded` and filterable as `Unknown`.
+- A repeated order ID with different values, or an invalid field (bad ID, bad date, delivery before order, unknown status, non-integer units or amount, missing channel or category), aborts the import with the row number instead of silently repairing it.
+- The seed also upserts one row in `import_reports` (source rows, imported orders, duplicates skipped, blank-city orders). The footer reads the duplicate and blank-city counts from that row, so the copy cannot drift from the imported file.
 
-## Data notes and import rules
+## Main decisions
 
-- Source file: `data/orders.csv` (7,246 data rows plus header).
-- The seed imports 7,206 unique orders:
-  - 40 exact duplicate rows are skipped, keeping the first occurrence.
-  - 25 imported orders have a blank city. They are stored as `NULL`, displayed as `Not recorded`, and can be filtered with `Unknown`.
-  - A repeated order ID with different values, or any invalid field (bad ID, bad date, unknown status, delivery before order, non-integer units or amount, missing channel or category), aborts the import with the row number.
-- Order dates run from 1 Jan 2025 to 31 Dec 2026.
-- The seed also upserts a one-row summary into `import_reports` (source rows, imported orders, duplicates skipped, orders with a blank city). The page footer reads the duplicate and blank-city counts from that row, so the copy shown to reviewers cannot drift from the imported file. If the row is missing, the footer falls back to wording without counts.
-- `ordered_at` is stored as the supplied wall-clock India date and time, in UTC-shaped timestamp columns without timezone conversion. `delivered_on` is a calendar date. All display and grouping use those stored components, so the dashboard shows the same dates and times the CSV contains regardless of server timezone.
-- Default 2026 view: 4,202 all-status orders, 3,573 Delivered + Shipped orders, and ₹1.61 Cr of Delivered + Shipped revenue.
+1. **Server-rendered Next.js with URL as the single source of truth.** `parseDashboardQuery` validates untrusted URL parameters and `buildDashboardHref` / `buildExportHref` serialize state. Filters, chart clicks, sorting, pagination and export all use the same helpers, so views are shareable and back/forward works.
+2. **Pure domain layer, thin UI.** Metric calculations, chart data, table sorting, CSV import/export and formatting live in `src/lib/domain/*` with no React or DOM dependency. Components receive computed props, and the tricky logic is covered by the Vitest suite without a browser.
+3. **Database for period and city, in-memory scopes for cross-filters.** Prisma fetches the current and previous base periods (city in SQL), then `selectOrdersForScope` derives each view. That makes it easy for a chart to leave out its own dimension while everything else uses the full selection. It is fast at 7k rows; see limitations for the scaling caveat.
+4. **Equal-length previous period, aligned monthly lines.** The previous window is deterministic for any custom date range. Previous-period revenue is mapped onto the selected month axis by day offset, so the two lines stay aligned even when the range does not start on the 1st or spans two years.
+5. **Metric definitions in one place, inputs visible in the UI.** The rules table above is the single definition. The KPI calculation popovers expose the exact numbers and arithmetic behind every headline and delta.
+6. **Strict import, predictable export.** Exact duplicates are dropped; conflicts and invalid rows fail loudly. Export follows the current view rather than the raw file, and zero-match API responses remain valid CSV.
+7. **No UI kit or generated decoration.** Plain CSS, Recharts and Lucide icons only; Fraunces and Manrope via `next/font`. Charts and controls have keyboard-accessible equivalents and hidden data tables where needed.
 
-## Tests and checks
+## Known limitations
+
+- **Fixed dataset, no admin UI.** Data comes from `data/orders.csv` via `npm run db:seed`; there is no upload, edit or incremental sync. Rerunning the seed replaces all orders. Dates are bounded to 2025-01-01 through 2026-12-31.
+- **Read-only and unauthenticated.** There is no login, roles or rate limiting. Anyone with the URL can view orders and download the CSV; a real deployment would need auth and possibly signed export URLs.
+- **In-memory data loading per request.** The app loads every matching order for the current and previous periods (7,206 rows for the default view) and computes views in memory. That is fine for this dataset; at hundreds of thousands of rows it should move to SQL aggregation, server-side pagination and caching. On Vercel the function runs in `hnd1` beside the Supabase database; local requests from another region pay the pooler round-trip cost.
+- **Zero previous values.** When the previous value is zero or undefined, the card note still reads `No prior-period data`; the calculation popover explains that the previous value is zero, but the card note does not yet distinguish "no data" from "zero in previous period".
+- **Synchronous CSV export.** The export builds the matching CSV in memory and returns it in one response. Fine here; streaming would be better for very large selections.
+- **Heatmap scope.** The heatmap counts Delivered and Shipped orders (not revenue) in a 7 by 24 grid with color bins relative to the busiest square in the current heatmap scope.
+- **Chart accessibility.** Category rows, channel legend buttons and non-empty heatmap squares are native links or buttons and keyboard operable. Bar segment clicks and hover tooltips are pointer interactions; the legend buttons, readout line and hidden data tables provide keyboard and screen-reader equivalents. Empty heatmap squares are not focusable because they cannot be selected.
+- **No automated browser tests.** UI flows were verified manually with Chrome DevTools against dev, local production and the live Vercel deployment (see Checks and reference).
+
+## AI tools and templates used
+
+- **Tool and model:** OpenCode with the DeepSeek V4.1 Flash model. No other AI agents were used for the work described here.
+- **Starter and assets:** the official `create-next-app` starter for Next.js 16 (TypeScript, ESLint, App Router, `src/`, `@/*` alias). `data/orders.csv` came with the brief; `docs/overview.png` is a screenshot of the running app. No dashboard templates, UI kits, shadcn components, tutorials or copied repositories were used. No Playwright or other browser test framework was installed.
+- **Estimated split (rough, not telemetry):** about **80% AI-drafted implementation, boilerplate, tests and first-pass documentation**, and about **20% human direction, review, iteration, integration and verification**.
+- **My part (candidate):** set the brief and constraints (stack, screenshots and CSV as the target, full-width layout with reduced side margins, no emojis, em dashes or generated SVGs, no Playwright, direct Chrome DevTools verification, small checkpoint commits). Chose the iteration priorities and review passes: cross-filtering with reset state, explicit comparison windows, table/KPI reconciliation and status pills, count and share tooltips, zero-match export handling, stored import counts and KPI calculation popovers; review notes caught stale unsubmitted table search drafts and the hardcoded duplicate count. Supplied the GitHub, Supabase and Vercel access, own the final submission, and can explain or edit each file in round 2.
+- **Model's part (OpenCode, DeepSeek V4.1 Flash):** drafted the implementation (Prisma schema, migrations and seed; CSV validation; domain modules; server queries; export route; React components; CSS; Vitest suite) and this README, and executed the verification and deployment commands under my direction (lint, typecheck, tests, build, Chrome DevTools checks, Supabase migrations and seed, Vercel deployment).
+
+## Checks and reference
 
 ```bash
 npm run lint
 npm run typecheck
-npm test        # 7 test files, 79 tests
+npm test        # 7 test files, 79 tests, all in tests/domain
 npm run build
 ```
 
-Vitest runs 7 files and 79 tests, all under `tests/domain`. There are no end-to-end test files. The Vitest suite covers the pure domain layer:
+There are no end-to-end test files. The Vitest suite covers CSV validation and import rules, KPI calculations and popover values, chart builders, table filtering/sorting/pagination/CSV serialization, URL parsing and active filter chips, time slots and formatting. Manual Chrome DevTools checks at 1366, 1440, 1920, 390 and 320 px widths covered each cross-filter and toggle-off, chips and reset, status pills and dropdown sync, sorting, zero-match search, filtered and zero-match export responses, 2025/All dates comparison states, and KPI calculation popovers on hover and focus at desktop and mobile widths.
 
-- `tests/domain/import.test.ts`: CSV validation, exact duplicate handling, conflicting duplicates, blank cities, summary numbers
-- `tests/domain/metrics.test.ts`: KPI calculations, deltas, rounding, comparison labels, status counts, and the exact values and formulas shown in the KPI calculation popovers
-- `tests/domain/charts.test.ts`: month buckets, previous-period day-offset mapping, category and channel aggregation, heatmap and axis scaling
-- `tests/domain/table.test.ts`: search, status filter, every sort column, null delivery ordering, pagination, CSV escaping and zero-match export
-- `tests/domain/query.test.ts`: URL parsing and validation, filter validation, href building, active filter chips, presets, active view detection
-- `tests/domain/time.test.ts`: weekday and hour helpers, slot validation, slot filtering, combined chart scopes
-- `tests/domain/format.test.ts`: INR formatting, percentages, shares, date range labels, comparison descriptions
+Other scripts: `npm run start`, `npm run test:watch`, `npm run db:generate`, `npm run db:migrate`, `npm run db:studio`.
 
-Browser behavior was checked manually in Chrome through Chrome DevTools automation at 1366, 1440, 1920 and 390 px widths, against the dev server, a local production build and the live Vercel deployment. Checked flows include each chart cross-filter and toggle-off, active chips and reset, status pills and dropdown sync, sorting on Amount, Status and Delivered, zero-match search, filtered and zero-match export responses, the 2025 and All dates comparison states, and the KPI calculation popovers on hover and keyboard focus at desktop and mobile widths. There is no Playwright dependency.
+Compact code map:
 
-## Key decisions
-
-1. **Small pure domain layer, thin UI.** Calculations, parsing, sorting, metrics and chart data builders live in `src/lib/domain/*` as plain TypeScript functions. React components receive already-computed props. This keeps the tricky logic unit-testable without a DOM and makes the page component mostly wiring.
-2. **URL as the single source of truth.** `parseDashboardQuery` converts untrusted search params into a complete, validated query; `buildDashboardHref` and `buildExportHref` serialize it back. Page navigation, chart clicks, table sorting, pagination and export all go through the same helpers, so the view is shareable and back/forward works.
-3. **Server rendering with dynamic database reads.** The page is a Server Component with `force-dynamic`. Prisma fetches the current and previous base periods once (only the city filter is applied in SQL), then in-memory scopes derive each chart. A client-only dashboard would duplicate aggregation logic and ship more code; a fully SQL-aggregated dashboard would need many extra queries for the "leave out this chart's own dimension" behavior.
-4. **Own-dimension exclusion for cross-filtering.** Category, channel and time-slot filters are applied in memory through `selectOrdersForScope`, so each chart can leave out its own dimension while KPIs, table and export use the full selection. This is simple and fast for 7k rows; see limitations for the scaling caveat.
-5. **Period comparison is equal-length and immediately preceding.** This is the usual "previous period" definition and is deterministic for arbitrary custom ranges. Mapping previous-period days by offset keeps the monthly lines aligned.
-6. **Deliberate metric definitions.** Revenue counts Delivered and Shipped only, return rate uses Delivered + Returned as its denominator, and delivery time uses calendar-day differences. These are stated in the table above and in each KPI calculation popover, which also shows the exact inputs and arithmetic so a reader can audit any headline number on hover or keyboard focus.
-7. **Table and KPI difference is made explicit, not hidden.** The table lists all statuses because reviewers need to see returned and cancelled orders. The scope note, footer suffix and status pills explain the 4,202 versus 3,573 difference in the default view everywhere the count appears.
-8. **Defensive parsing at the edges.** Invalid dates fall back to the default range, unknown filter values are dropped against database options, invalid weekday/hour pairs fall back to no time filter, and page numbers are clamped. The import is strict rather than silently repairing bad rows.
-9. **No UI framework.** Plain CSS keeps the bundle small and gives full control over the 1366 px top bar and responsive layout. No generated SVGs, emoji or em dashes in the interface.
-10. **Prisma migrations committed.** A fresh clone applies `prisma/migrations` with `prisma migrate deploy`; the seed reads the committed CSV. `postinstall` generates the client so Vercel needs no custom build command.
-
-## Limitations and possible next steps
-
-- **Fixed dataset and no admin UI.** Data comes from `data/orders.csv` via the seed command. There is no upload, edit or incremental sync, and rerunning the seed replaces all orders. The date bounds are fixed to 2025-01-01 through 2026-12-31.
-- **Read-only and unauthenticated.** There is no login, role handling or rate limiting. Anyone with the URL can view orders and download the CSV. Real deployment would need auth and possibly signed export URLs.
-- **App-level data volume assumption.** The app loads every matching order for the current and previous periods into memory per request. That is fast for 7,206 rows and keeps the cross-filter behavior simple, but at hundreds of thousands of rows it should move to SQL aggregation per chart, server-side pagination and caching.
-- **Zero previous values.** When the previous period exists but a metric's previous value is zero or undefined (for example zero revenue), the delta cannot be shown as a percentage, so the card reads `No prior-period data`. The calculation popover explains that the previous value is zero, but the card note itself does not yet distinguish "no data" from "zero in previous period".
-- **Synchronous CSV export.** The export builds the file in memory and returns it in one response. Fine for the dataset size; streaming would be better for very large selections.
-- **Heatmap scope.** The heatmap shows weekday and hour of ordering for Delivered and Shipped orders only, with a 7 by 24 grid and relative color bins. It does not weight by revenue or account for seasonality beyond the selected date range.
-- **Timezone handling.** Timestamps are treated as the wall-clock India time supplied in the CSV and never converted between zones. That matches the brief and is stated in the UI; supporting users in other time zones would need an explicit timezone model.
-- **Chart accessibility.** Category rows, channel legend buttons and non-empty heatmap squares are real links or buttons and keyboard operable. Bar segment clicks and hover tooltips are pointer interactions; the legend buttons, readout line and hidden data tables provide keyboard and screen-reader equivalents.
-- **No automated browser tests.** Per the constraint for this project, Playwright was not added. The domain logic has 79 unit tests; UI flows were verified manually with Chrome DevTools.
-
-## AI tools and templates used
-
-### Tools, starter and assets
-
-- **Agent and model:** OpenCode with the DeepSeek V4.1 Flash model. No other AI agents were used for the work described here.
-- **Starter template:** the official `create-next-app` starter for Next.js 16 with TypeScript, ESLint, App Router, `src/` directory and the `@/*` import alias. No dashboard templates, UI kits, shadcn components or copied demo apps were used.
-- **Libraries and assets:** Next.js, React, Prisma, Recharts, lucide-react, csv-parse, Vitest, and the Fraunces and Manrope fonts through `next/font/google`. The dataset `data/orders.csv` was supplied with the assessment. `docs/overview.png` is a screenshot of the running app.
-- **Tooling:** Chrome DevTools automation was used for manual browser verification, along with the Prisma CLI, Docker, npm and the Vercel CLI. No Playwright or other browser test framework was installed or used.
-
-### Estimated contribution split
-
-This is a rough estimate, not telemetry: about **80% AI-drafted implementation, boilerplate, tests and first-pass documentation**, and about **20% human direction, review, iteration, integration and verification**. The model drafted nearly every code file and paragraph in its first pass; my contribution was the brief, constraints, decisions and review passes that shaped and corrected that draft.
-
-**My part (candidate)**
-
-- Set the brief and constraints: Next.js App Router, TypeScript, Prisma, Supabase Postgres and Vercel; the supplied screenshots and CSV as the target; a full-width layout with reduced side margins; no emojis, em dashes or generated SVG decoration; and small checkpoint commits so the code stays explainable and editable by hand.
-- Chose the iteration priorities: clickable cross-filters with a clear reset state, explicit comparison windows, table-versus-KPI reconciliation and status pills, exact count and share tooltips, zero-match CSV handling, stored import counts, and exact-input KPI calculation popovers. Drove the review passes that caught and fixed issues in earlier drafts, including stale unsubmitted table search drafts and the hardcoded duplicate-row count.
-- Set the testing and deployment requirements: no Playwright, direct verification in Chrome through Chrome DevTools, a GitHub repository, a Supabase project and a live Vercel deployment. I own the final submission and can explain or edit each file in the interview.
-
-**Model's part (OpenCode, DeepSeek V4.1 Flash)**
-
-- Drafted the implementation: Prisma schema, migrations and seed; CSV validation; domain modules for dates, time slots, metrics, chart data, table sorting, URL state and CSV; server queries; the export route; React components; responsive CSS; and the Vitest suite.
-- Executed the verification and deployment steps under my direction: lint, typecheck, tests, production build, Chrome DevTools sessions, Supabase migrations and seed, and the Vercel deployment.
-- Drafted this README from the brief, the review notes and the implementation details, including the decisions, limitations and this attribution section.
-
-## Scripts
-
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | Start the development server |
-| `npm run build` | Create a production build |
-| `npm run start` | Serve the production build |
-| `npm run lint` | Run ESLint |
-| `npm run typecheck` | Run TypeScript with `--noEmit` |
-| `npm test` | Run the Vitest suite once |
-| `npm run test:watch` | Run Vitest in watch mode |
-| `npm run db:generate` | Generate the Prisma client (also runs on `postinstall`) |
-| `npm run db:deploy` | Apply committed migrations (`prisma migrate deploy`) |
-| `npm run db:migrate` | Create and apply a new migration in development |
-| `npm run db:seed` | Import `data/orders.csv` and replace the orders table |
-| `npm run db:studio` | Open Prisma Studio |
-
-## Code map for review
-
-| Area | Files |
-| --- | --- |
-| URL state, hrefs, chips | `src/lib/domain/query.ts`, `src/lib/domain/types.ts` |
-| Date range and previous period | `src/lib/domain/dates.ts`, `describeComparison` in `src/lib/domain/format.ts` |
-| Weekday/hour slots and chart scopes | `src/lib/domain/time.ts` |
-| Metrics and KPI cards | `src/lib/domain/metrics.ts` |
-| Chart data builders | `src/lib/domain/charts.ts`, `src/lib/domain/constants.ts` |
-| Table filter, sort, pagination | `src/lib/domain/table.ts` |
-| CSV import and export | `src/lib/domain/import.ts`, `src/lib/domain/export.ts` |
-| Database access | `src/lib/server/orders.ts` (including `getImportReport`), `src/lib/server/db.ts`, `prisma/schema.prisma`, `prisma/seed.ts`, `prisma/migrations` |
-| Page composition | `src/app/page.tsx` |
-| Filters and active chips | `src/components/filter-bar.tsx`, `src/components/active-filters.tsx` |
-| Charts | `src/components/revenue-by-month-chart.tsx`, `category-revenue.tsx`, `orders-by-channel-chart.tsx`, `order-heatmap.tsx` |
-| Table and controls | `src/components/orders-table.tsx`, `table-controls.tsx`, `pagination.tsx` |
-| Export endpoint | `src/app/api/export/route.ts` |
-| Styling | `src/app/globals.css`, fonts in `src/app/layout.tsx` |
-| Tests | `tests/domain/*.test.ts`, `tests/helpers/orders.ts` |
+- `src/lib/domain/`: pure logic. `query.ts` (URL state, hrefs, chips), `metrics.ts` (KPIs and popover values), `charts.ts`, `table.ts`, `time.ts` (weekday/hour slots and scopes), `import.ts`, `export.ts`, `dates.ts`, `format.ts`.
+- `src/lib/server/`: Prisma client and queries (`getOrdersForPeriod`, `getFilterOptions`, `getImportReport`). `prisma/`: schema, two migrations and seed.
+- `src/app/`: `page.tsx` (composition), `api/export/route.ts` (filtered CSV), `layout.tsx`, `loading.tsx`, `error.tsx`, `globals.css`.
+- `src/components/`: `filter-bar.tsx`, `active-filters.tsx`, `kpi-card.tsx`, `revenue-by-month-chart.tsx`, `category-revenue.tsx`, `orders-by-channel-chart.tsx`, `order-heatmap.tsx`, `orders-table.tsx`, `table-controls.tsx`, `pagination.tsx`.
+- `tests/`: `domain/*.test.ts` (7 files) and `helpers/orders.ts`.
+- `docs/overview.png`, `vercel.json`, `.env.example`.
