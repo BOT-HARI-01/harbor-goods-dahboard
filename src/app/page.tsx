@@ -111,6 +111,7 @@ export default async function DashboardPage({ searchParams }: PageProps) {
     currentMetrics,
     previousMetrics,
     comparison.previousLabel,
+    comparison.currentLabel,
   );
 
   const revenueByMonth = buildRevenueByMonth(

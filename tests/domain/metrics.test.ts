@@ -54,6 +54,7 @@ describe("computeMetrics", () => {
       returned: 361,
       cancelled: 268,
       deliverySamples: 3904,
+      deliveryDays: 13_155,
     });
     expect(current.averageOrderValue).toBeCloseTo(4495.49398, 4);
     expect(current.returnRate).toBeCloseTo(361 / 3904, 10);
@@ -67,6 +68,7 @@ describe("computeMetrics", () => {
       returned: 246,
       cancelled: 173,
       deliverySamples: 2831,
+      deliveryDays: 9_654,
     });
     expect(previous.returnRate).toBeCloseTo(246 / 2831, 10);
     expect(previous.averageDeliveryDays).toBeCloseTo(3.4101, 4);
@@ -114,6 +116,7 @@ describe("computeMetrics", () => {
       returned: 0,
       cancelled: 0,
       deliverySamples: 0,
+      deliveryDays: 0,
     });
   });
 
@@ -193,6 +196,185 @@ describe("KPI cards", () => {
     expect(
       cards.every((card) => card.note === "vs 1 Jan - 31 Dec 2025"),
     ).toBe(true);
+  });
+
+  it("shows the exact inputs and formulas behind each KPI in the info details", () => {
+    const { current, previous } = metricsForCurrentYear();
+    const cards = buildKpiCards(
+      current,
+      previous,
+      "1 Jan - 31 Dec 2025",
+      "1 Jan - 31 Dec 2026",
+    );
+    const byKey = Object.fromEntries(cards.map((card) => [card.key, card]));
+
+    expect(cards.every((card) => card.infoLabel.startsWith("How "))).toBe(true);
+
+    const revenue = byKey.revenue.details;
+    expect(revenue.current.label).toBe("1 Jan - 31 Dec 2026");
+    expect(revenue.previous.label).toBe("1 Jan - 31 Dec 2025");
+    expect(revenue.current.rows).toEqual([
+      { label: "Delivered + Shipped orders", value: "3,573" },
+      { label: "Revenue (sum of amount_inr)", value: "₹1,60,62,400" },
+    ]);
+    expect(revenue.current.result).toBe("Shown as ₹1.61 Cr");
+    expect(revenue.previous.result).toBe("Shown as ₹1.17 Cr");
+    expect(revenue.delta).toEqual({
+      title: "Change shown: +36.9%",
+      rows: [
+        "(₹1,60,62,400 - ₹1,17,37,120) / ₹1,17,37,120 = +36.851%",
+        "Rounded to one decimal place: +36.9%",
+      ],
+    });
+
+    expect(byKey.orders.details.current.rows).toEqual([
+      { label: "Delivered", value: "3,543" },
+      { label: "Shipped", value: "30" },
+    ]);
+    expect(byKey.orders.details.current.result).toBe(
+      "Delivered + Shipped = 3,573 orders",
+    );
+
+    expect(byKey.averageOrderValue.details.current.result).toBe(
+      "₹1,60,62,400 / 3,573 = ₹4,495.4940 (shown as ₹4,495)",
+    );
+    expect(byKey.averageOrderValue.details.previous.result).toBe(
+      "₹1,17,37,120 / 2,585 = ₹4,540.4720 (shown as ₹4,540)",
+    );
+    expect(byKey.averageOrderValue.details.delta.rows[0]).toBe(
+      "(₹4,495.4940 - ₹4,540.4720) / ₹4,540.4720 = -0.991%",
+    );
+
+    expect(byKey.returnRate.details.current.rows).toEqual([
+      { label: "Returned", value: "361" },
+      { label: "Delivered + Returned", value: "3,904" },
+    ]);
+    expect(byKey.returnRate.details.current.result).toBe(
+      "361 / 3,904 = 9.2469% (shown as 9.2%)",
+    );
+    expect(byKey.returnRate.details.delta).toEqual({
+      title: "Change shown: +0.5 pts",
+      rows: [
+        "Rounded headline values: 9.2% - 8.7% = +0.5 pts",
+        "Unrounded: 9.2469% vs 8.6895%, a difference of +0.5574 pts",
+        "The shown change subtracts the one-decimal percentages on the cards.",
+      ],
+    });
+  });
+
+  it("explains a flat delivery change with the unrounded averages and minutes", () => {
+    const { current, previous } = metricsForCurrentYear();
+    const cards = buildKpiCards(
+      current,
+      previous,
+      "1 Jan - 31 Dec 2025",
+      "1 Jan - 31 Dec 2026",
+    );
+    const delivery = cards.find((card) => card.key === "averageDeliveryDays")!;
+
+    expect(delivery.delta).toEqual({ direction: "flat", text: "0.0 days" });
+    expect(delivery.details.current.rows).toEqual([
+      { label: "Total delivery days", value: "13,155 days" },
+      { label: "Orders with a delivery date", value: "3,904" },
+    ]);
+    expect(delivery.details.current.result).toBe(
+      "13,155 / 3,904 = 3.3696 days (shown as 3.4 days)",
+    );
+    expect(delivery.details.previous.rows).toEqual([
+      { label: "Total delivery days", value: "9,654 days" },
+      { label: "Orders with a delivery date", value: "2,831" },
+    ]);
+    expect(delivery.details.previous.result).toBe(
+      "9,654 / 2,831 = 3.4101 days (shown as 3.4 days)",
+    );
+    expect(delivery.details.delta).toEqual({
+      title: "Change shown: 0.0 days",
+      rows: [
+        "Rounded headline values: 3.4 days - 3.4 days = 0.0 days",
+        "Unrounded: 3.3696 days vs 3.4101 days, a difference of -0.0405 days (about 58 minutes faster)",
+        "The shown change subtracts the one-decimal averages on the cards.",
+        "So 0.0 days means no change at one decimal place, not an identical average.",
+      ],
+    });
+  });
+
+  it("describes missing previous-period inputs without inventing values", () => {
+    const { current } = metricsForCurrentYear();
+    const cards = buildKpiCards(
+      current,
+      computeMetrics([]),
+      "1 Jan - 31 Dec 2024",
+      "1 Jan 2025 - 31 Dec 2026",
+    );
+    const byKey = Object.fromEntries(cards.map((card) => [card.key, card]));
+
+    for (const key of [
+      "revenue",
+      "orders",
+      "averageOrderValue",
+      "returnRate",
+      "averageDeliveryDays",
+    ] as const) {
+      expect(byKey[key].details.previous.rows).toEqual([]);
+      expect(byKey[key].details.previous.result).toBe(
+        "No orders in this period.",
+      );
+      expect(byKey[key].details.previous.label).toBe("1 Jan - 31 Dec 2024");
+      expect(byKey[key].details.delta.title).toBe("No change shown");
+    }
+    expect(byKey.revenue.details.delta.rows[0]).toBe(
+      "The previous value is zero, so a relative change is not defined.",
+    );
+    expect(byKey.averageOrderValue.details.delta.rows[0]).toBe(
+      "No Delivered or Shipped orders in the previous period.",
+    );
+    expect(byKey.returnRate.details.delta.rows[0]).toBe(
+      "No Delivered or Returned orders in the previous period.",
+    );
+    expect(byKey.averageDeliveryDays.details.delta.rows[0]).toBe(
+      "No delivery dates in the previous period.",
+    );
+  });
+
+  it("handles a current period without delivered, returned or dated orders", () => {
+    const { previous } = metricsForCurrentYear();
+    const [sample] = allOrders();
+    const cancelledOnly = computeMetrics([
+      { ...sample, status: "Cancelled", deliveredOn: null },
+    ]);
+    const cards = buildKpiCards(
+      cancelledOnly,
+      previous,
+      "1 Jan - 31 Dec 2025",
+      "1 Jan - 31 Dec 2026",
+    );
+    const byKey = Object.fromEntries(cards.map((card) => [card.key, card]));
+
+    expect(byKey.averageOrderValue.details.current.label).toBe(
+      "1 Jan - 31 Dec 2026",
+    );
+    expect(byKey.averageOrderValue.details.current.result).toBe(
+      "Not defined: no Delivered or Shipped orders.",
+    );
+    expect(byKey.returnRate.details.current.result).toBe(
+      "Not defined: no Delivered or Returned orders.",
+    );
+    expect(byKey.averageDeliveryDays.details.current.result).toBe(
+      "Not defined: no orders with a delivery date.",
+    );
+    expect(byKey.averageOrderValue.details.delta.rows[0]).toBe(
+      "No Delivered or Shipped orders in this period.",
+    );
+    expect(byKey.returnRate.details.delta.rows[0]).toBe(
+      "No Delivered or Returned orders in this period.",
+    );
+    expect(byKey.averageDeliveryDays.details.delta.rows[0]).toBe(
+      "No delivery dates in this period.",
+    );
+    expect(byKey.revenue.details.delta.title).toBe("Change shown: -100.0%");
+    expect(byKey.revenue.details.delta.rows[0]).toBe(
+      "(₹0 - ₹1,17,37,120) / ₹1,17,37,120 = -100.000%",
+    );
   });
 
   it("formats the Website + Bengaluru card values and changes", () => {
