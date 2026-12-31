@@ -19,7 +19,30 @@ interface TableControlsProps {
 export function TableControls({ query, matchingCount }: TableControlsProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const appliedState = JSON.stringify([
+    query.q,
+    query.status,
+    query.from,
+    query.to,
+    query.channel,
+    query.category,
+    query.city,
+    query.weekday,
+    query.hour,
+    query.sort,
+    query.dir,
+    query.page,
+  ]);
   const [search, setSearch] = useState(query.q);
+  const [syncedState, setSyncedState] = useState(appliedState);
+
+  // A draft search only applies on submit. If any applied query changes first
+  // (status, filter, sort or page), drop the draft so the box never shows text
+  // that is not reflected in the results.
+  if (appliedState !== syncedState) {
+    setSyncedState(appliedState);
+    setSearch(query.q);
+  }
 
   function navigate(patch: Partial<DashboardQuery>) {
     startTransition(() => {
@@ -60,6 +83,7 @@ export function TableControls({ query, matchingCount }: TableControlsProps) {
         </button>
         <input
           type="search"
+          name="q"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search order ID"
@@ -83,6 +107,7 @@ export function TableControls({ query, matchingCount }: TableControlsProps) {
       <label className="status-filter">
         <span className="status-prefix">Status</span>
         <select
+          name="status"
           value={query.status}
           disabled={isPending}
           aria-label="Filter table by status"

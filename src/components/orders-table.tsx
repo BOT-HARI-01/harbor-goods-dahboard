@@ -155,11 +155,7 @@ export function OrdersTable({
             {formatInteger(scopeCount)} orders in this selection.
           </p>
         </div>
-        <TableControls
-          key={query.q}
-          query={query}
-          matchingCount={pagination.totalItems}
-        />
+        <TableControls query={query} matchingCount={pagination.totalItems} />
       </div>
 
       <div

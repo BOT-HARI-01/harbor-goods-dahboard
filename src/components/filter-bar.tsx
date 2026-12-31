@@ -73,6 +73,7 @@ export function FilterBar({ query, options }: FilterBarProps) {
           <div className="date-range">
             <input
               type="date"
+              name="from"
               className="date-input"
               aria-label="Start date"
               value={query.from}
@@ -86,6 +87,7 @@ export function FilterBar({ query, options }: FilterBarProps) {
             </span>
             <input
               type="date"
+              name="to"
               className="date-input"
               aria-label="End date"
               value={query.to}
