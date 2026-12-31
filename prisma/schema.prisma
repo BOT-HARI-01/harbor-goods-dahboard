@@ -33,3 +33,16 @@ model Order {
   @@index([city, orderedAt])
   @@map("orders")
 }
+
+/// One-row summary written by the seed. The page reads it instead of
+/// hardcoding import counts in JSX.
+model ImportReport {
+  id              Int      @id
+  sourceRows      Int      @map("source_rows")
+  importedOrders  Int      @map("imported_orders")
+  duplicateRows   Int      @map("duplicate_rows")
+  blankCityOrders Int      @map("blank_city_orders")
+  importedAt      DateTime @default(now()) @map("imported_at")
+
+  @@map("import_reports")
+}

@@ -45,6 +45,26 @@ export async function getOrdersForPeriod(
   return filterOrdersByTimeSlot(orders, timeSlot);
 }
 
+export interface ImportReportSummary {
+  sourceRows: number;
+  importedOrders: number;
+  duplicateRows: number;
+  blankCityOrders: number;
+}
+
+/** Summary written by the seed, or null if the database has no report yet. */
+export async function getImportReport(): Promise<ImportReportSummary | null> {
+  return prisma.importReport.findUnique({
+    where: { id: 1 },
+    select: {
+      sourceRows: true,
+      importedOrders: true,
+      duplicateRows: true,
+      blankCityOrders: true,
+    },
+  });
+}
+
 /** Filter values come from the database so the controls follow the imported data. */
 export async function getFilterOptions(): Promise<FilterOptions> {
   const [channelRows, categoryRows, cityRows] = await Promise.all([

@@ -16,9 +16,21 @@ async function main() {
     chunks.push(orders.slice(index, index + CHUNK_SIZE));
   }
 
+  const report = {
+    sourceRows: summary.totalRows,
+    importedOrders: summary.uniqueOrders,
+    duplicateRows: summary.duplicateRows,
+    blankCityOrders: summary.blankCityOrders,
+  };
+
   await prisma.$transaction([
     prisma.order.deleteMany(),
     ...chunks.map((chunk) => prisma.order.createMany({ data: chunk })),
+    prisma.importReport.upsert({
+      where: { id: 1 },
+      create: { id: 1, ...report },
+      update: report,
+    }),
   ]);
 
   console.log(`Source rows: ${summary.totalRows}`);

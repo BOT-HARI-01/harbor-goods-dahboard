@@ -14,7 +14,7 @@ import {
   buildRevenueByMonth,
 } from "@/lib/domain/charts";
 import { resolveDateRange } from "@/lib/domain/dates";
-import { describeComparison } from "@/lib/domain/format";
+import { describeComparison, formatInteger } from "@/lib/domain/format";
 import {
   buildKpiCards,
   computeMetrics,
@@ -34,7 +34,11 @@ import {
   selectOrdersForScope,
   timeSlotFromQuery,
 } from "@/lib/domain/time";
-import { getFilterOptions, getOrdersForPeriod } from "@/lib/server/orders";
+import {
+  getFilterOptions,
+  getImportReport,
+  getOrdersForPeriod,
+} from "@/lib/server/orders";
 
 export const dynamic = "force-dynamic";
 
@@ -50,7 +54,10 @@ interface PageProps {
 
 export default async function DashboardPage({ searchParams }: PageProps) {
   const rawParams = await searchParams;
-  const options = await getFilterOptions();
+  const [options, importReport] = await Promise.all([
+    getFilterOptions(),
+    getImportReport(),
+  ]);
   const query = validateFilterOptions(parseDashboardQuery(rawParams), options);
   const range = resolveDateRange(query.from, query.to);
   const comparison = describeComparison(range);
@@ -250,8 +257,16 @@ export default async function DashboardPage({ searchParams }: PageProps) {
 
       <footer className="page-footer">
         <p>
-          Source: orders.csv. 40 identical duplicate rows were removed during
-          import; orders without a city are kept and can be found under Unknown.
+          Source: orders.csv.{" "}
+          {importReport
+            ? `${formatInteger(importReport.duplicateRows)} identical duplicate ${
+                importReport.duplicateRows === 1 ? "row was" : "rows were"
+              } removed during import; ${formatInteger(
+                importReport.blankCityOrders,
+              )} ${
+                importReport.blankCityOrders === 1 ? "order has" : "orders have"
+              } no city and can be found under Unknown.`
+            : "Exact duplicate rows were removed during import; orders without a city can be found under Unknown."}
         </p>
         <p>Amounts are in Indian rupees. Dates and times are shown as supplied.</p>
       </footer>
