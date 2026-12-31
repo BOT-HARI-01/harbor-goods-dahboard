@@ -69,11 +69,13 @@ The app was developed and verified against local PostgreSQL. These are the steps
 
 ```dotenv
 # Transaction pooler, used by the app at runtime
-DATABASE_URL="postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres?pgbouncer=true&connection_limit=1"
+DATABASE_URL="postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres?pgbouncer=true&connection_limit=5"
 
 # Direct connection, used by Prisma migrations
 DIRECT_URL="postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres"
 ```
+
+`connection_limit=5` is intentional. The dashboard issues a few parallel reads per request (filter options, import report, current and previous orders), so a pool of 1 starved those reads and hit Prisma's 10-second pool timeout against the remote pooler. If your Supabase project is not in `ap-northeast-1`, also change the Vercel function region in `vercel.json`; it is set to `hnd1` (Tokyo) to sit beside the database used for this project.
 
 4. Against the Supabase environment (from your machine, with `.env` pointed at Supabase), create the schema and seed once:
 
@@ -86,7 +88,7 @@ npm run db:seed
 
 ### 2. Vercel
 
-1. Push this repository to GitHub and import it in Vercel. The default build command (`next build`) and install command work; `postinstall` runs `prisma generate`.
+1. Push this repository to GitHub and import it in Vercel. The default build command (`next build`) and install command work; `postinstall` runs `prisma generate`. `vercel.json` sets the function region to `hnd1` (Tokyo) for the `ap-northeast-1` Supabase database.
 2. Add `DATABASE_URL` and `DIRECT_URL` to the Vercel project for Production (and Preview/Development if needed). No other environment variables are required.
 3. Deploy. The page and the export route are dynamic (`force-dynamic`) and query the database on each request, so no database connection is needed at build time.
 4. Make sure step 1.4 above has been run for the production database before opening the live URL.
@@ -131,6 +133,14 @@ Notes on the delta calculation:
 - Percentage-point and day deltas subtract the one-decimal headline values, so the displayed change always agrees with the two numbers a reader sees (for example `9.2%` versus `8.7%` is `+0.5 pts`).
 - When the previous value is missing or zero, the card shows `No prior-period data`. Null current values (for example no delivered orders in a tiny selection) are shown as `-` with an explanatory note.
 
+Every KPI card has an info button next to its title. Hovering or focusing it opens a calculation popover with the formula, the exact values behind both periods and the arithmetic behind the displayed change. For example, the default view opens Average delivery time as:
+
+- `1 Jan - 31 Dec 2026`: 13,155 total delivery days / 3,904 orders with a delivery date = 3.3696 days (shown as 3.4 days)
+- `1 Jan - 31 Dec 2025`: 9,654 total delivery days / 2,831 orders with a delivery date = 3.4101 days (shown as 3.4 days)
+- Change shown: `0.0 days`, because the delta subtracts the rounded headline values (`3.4 - 3.4 = 0.0 days`). The unrounded difference is `-0.0405 days`, about 58 minutes faster, which rounds to no visible change at one decimal place.
+
+Other cards show the same level of detail: revenue totals and order counts, the Delivered and Shipped split, average order value with the exact division result, and return rate with the Returned and Delivered + Returned counts. If a period has no orders or no relevant sample, the popover says so instead of showing invented zeros or divisions.
+
 ### Charts
 
 - **Revenue by month**: Delivered and Shipped revenue for each calendar month in the selected range, with the previous period drawn on the same month axis by day offset. This keeps the lines aligned even when the selected range does not start on the first of a month or spans two years.
@@ -173,21 +183,21 @@ Notes on the delta calculation:
 ```bash
 npm run lint
 npm run typecheck
-npm test        # 7 test files, 75 tests
+npm test        # 7 test files, 79 tests
 npm run build
 ```
 
 The Vitest suite covers the pure domain layer:
 
 - `tests/domain/import.test.ts`: CSV validation, exact duplicate handling, conflicting duplicates, blank cities, summary numbers
-- `tests/domain/metrics.test.ts`: KPI calculations, deltas, rounding, comparison labels, status counts
+- `tests/domain/metrics.test.ts`: KPI calculations, deltas, rounding, comparison labels, status counts, and the exact values and formulas shown in the KPI calculation popovers
 - `tests/domain/charts.test.ts`: month buckets, previous-period day-offset mapping, category and channel aggregation, heatmap and axis scaling
 - `tests/domain/table.test.ts`: search, status filter, every sort column, null delivery ordering, pagination, CSV escaping and zero-match export
 - `tests/domain/query.test.ts`: URL parsing and validation, filter validation, href building, active filter chips, presets, active view detection
 - `tests/domain/time.test.ts`: weekday and hour helpers, slot validation, slot filtering, combined chart scopes
 - `tests/domain/format.test.ts`: INR formatting, percentages, shares, date range labels, comparison descriptions
 
-Browser behavior was checked manually in Chrome through Chrome DevTools automation at 1366, 1440, 1920 and 390 px widths, against both the dev server and a production build. Checked flows include each chart cross-filter and toggle-off, active chips and reset, status pills and dropdown sync, sorting on Amount, Status and Delivered, zero-match search, filtered and zero-match export responses, and the 2025 and All dates comparison states. There is no Playwright dependency.
+Browser behavior was checked manually in Chrome through Chrome DevTools automation at 1366, 1440, 1920 and 390 px widths, against both the dev server and a production build. Checked flows include each chart cross-filter and toggle-off, active chips and reset, status pills and dropdown sync, sorting on Amount, Status and Delivered, zero-match search, filtered and zero-match export responses, the 2025 and All dates comparison states, and the KPI calculation popovers on hover and keyboard focus at desktop and mobile widths. There is no Playwright dependency.
 
 ## Key decisions
 
@@ -196,7 +206,7 @@ Browser behavior was checked manually in Chrome through Chrome DevTools automati
 3. **Server rendering with dynamic database reads.** The page is a Server Component with `force-dynamic`. Prisma fetches the current and previous base periods once (only the city filter is applied in SQL), then in-memory scopes derive each chart. A client-only dashboard would duplicate aggregation logic and ship more code; a fully SQL-aggregated dashboard would need many extra queries for the "leave out this chart's own dimension" behavior.
 4. **Own-dimension exclusion for cross-filtering.** Category, channel and time-slot filters are applied in memory through `selectOrdersForScope`, so each chart can leave out its own dimension while KPIs, table and export use the full selection. This is simple and fast for 7k rows; see limitations for the scaling caveat.
 5. **Period comparison is equal-length and immediately preceding.** This is the usual "previous period" definition and is deterministic for arbitrary custom ranges. Mapping previous-period days by offset keeps the monthly lines aligned.
-6. **Deliberate metric definitions.** Revenue counts Delivered and Shipped only, return rate uses Delivered + Returned as its denominator, and delivery time uses calendar-day differences. These are stated in the table above and in the KPI info tooltip.
+6. **Deliberate metric definitions.** Revenue counts Delivered and Shipped only, return rate uses Delivered + Returned as its denominator, and delivery time uses calendar-day differences. These are stated in the table above and in each KPI calculation popover, which also shows the exact inputs and arithmetic so a reader can audit any headline number on hover or keyboard focus.
 7. **Table and KPI difference is made explicit, not hidden.** The table lists all statuses because reviewers need to see returned and cancelled orders. The scope note, footer suffix and status pills explain the 4,202 versus 3,573 difference in the default view everywhere the count appears.
 8. **Defensive parsing at the edges.** Invalid dates fall back to the default range, unknown filter values are dropped against database options, invalid weekday/hour pairs fall back to no time filter, and page numbers are clamped. The import is strict rather than silently repairing bad rows.
 9. **No UI framework.** Plain CSS keeps the bundle small and gives full control over the 1366 px top bar and responsive layout. No generated SVGs, emoji or em dashes in the interface.
@@ -207,12 +217,12 @@ Browser behavior was checked manually in Chrome through Chrome DevTools automati
 - **Fixed dataset and no admin UI.** Data comes from `data/orders.csv` via the seed command. There is no upload, edit or incremental sync, and rerunning the seed replaces all orders. The date bounds are fixed to 2025-01-01 through 2026-12-31.
 - **Read-only and unauthenticated.** There is no login, role handling or rate limiting. Anyone with the URL can view orders and download the CSV. Real deployment would need auth and possibly signed export URLs.
 - **App-level data volume assumption.** The app loads every matching order for the current and previous periods into memory per request. That is fast for 7,206 rows and keeps the cross-filter behavior simple, but at hundreds of thousands of rows it should move to SQL aggregation per chart, server-side pagination and caching.
-- **Zero previous values.** When the previous period exists but a metric's previous value is zero or undefined (for example zero revenue), the delta cannot be shown as a percentage, so the card reads `No prior-period data`. A more nuanced message would distinguish "no data" from "zero in previous period".
+- **Zero previous values.** When the previous period exists but a metric's previous value is zero or undefined (for example zero revenue), the delta cannot be shown as a percentage, so the card reads `No prior-period data`. The calculation popover explains that the previous value is zero, but the card note itself does not yet distinguish "no data" from "zero in previous period".
 - **Synchronous CSV export.** The export builds the file in memory and returns it in one response. Fine for the dataset size; streaming would be better for very large selections.
 - **Heatmap scope.** The heatmap shows weekday and hour of ordering for Delivered and Shipped orders only, with a 7 by 24 grid and relative color bins. It does not weight by revenue or account for seasonality beyond the selected date range.
 - **Timezone handling.** Timestamps are treated as the wall-clock India time supplied in the CSV and never converted between zones. That matches the brief and is stated in the UI; supporting users in other time zones would need an explicit timezone model.
 - **Chart accessibility.** Category rows, channel legend buttons and non-empty heatmap squares are real links or buttons and keyboard operable. Bar segment clicks and hover tooltips are pointer interactions; the legend buttons, readout line and hidden data tables provide keyboard and screen-reader equivalents.
-- **No automated browser tests.** Per the constraint for this project, Playwright was not added. The domain logic has 75 unit tests; UI flows were verified manually with Chrome DevTools.
+- **No automated browser tests.** Per the constraint for this project, Playwright was not added. The domain logic has 79 unit tests; UI flows were verified manually with Chrome DevTools.
 
 ## AI tools and templates used
 
