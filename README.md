@@ -36,7 +36,7 @@ docker run --name harbor-db \
   -p 5433:5432 -d postgres:16-alpine
 ```
 
-Port 5433 avoids clashing with a local Postgres on 5432. If the container already exists, run `docker start harbor-db`. If you change the port, update `DATABASE_URL` and `DIRECT_URL` in `.env` to match.
+Both the user and password are `harbor` for this local container and match `.env.example`. They are local development credentials, not production ones. Port 5433 avoids clashing with a local Postgres on 5432. If the container already exists, run `docker start harbor-db`. If you change the port, update `DATABASE_URL` and `DIRECT_URL` in `.env` to match.
 
 ### 2. Configure the environment
 
@@ -189,7 +189,7 @@ npm test        # 7 test files, 79 tests
 npm run build
 ```
 
-The Vitest suite covers the pure domain layer:
+Vitest runs 7 files and 79 tests, all under `tests/domain`. There are no end-to-end test files. The Vitest suite covers the pure domain layer:
 
 - `tests/domain/import.test.ts`: CSV validation, exact duplicate handling, conflicting duplicates, blank cities, summary numbers
 - `tests/domain/metrics.test.ts`: KPI calculations, deltas, rounding, comparison labels, status counts, and the exact values and formulas shown in the KPI calculation popovers
@@ -228,10 +228,28 @@ Browser behavior was checked manually in Chrome through Chrome DevTools automati
 
 ## AI tools and templates used
 
-- **AI coding assistant:** OpenCode, running the DeepSeek V4.1 Flash model, was used for scaffolding, domain logic, UI components, styles, tests, debugging, browser verification and drafting this README. The code was checked with lint, typecheck, tests, production build and manual browser sessions; the candidate is responsible for reviewing it and explaining it in the interview.
+### Tools, starter and assets
+
+- **Agent and model:** OpenCode with the DeepSeek V4.1 Flash model. No other AI agents were used for the work described here.
 - **Starter template:** the official `create-next-app` starter for Next.js 16 with TypeScript, ESLint, App Router, `src/` directory and the `@/*` import alias. No dashboard templates, UI kits, shadcn components or copied demo apps were used.
 - **Libraries and assets:** Next.js, React, Prisma, Recharts, lucide-react, csv-parse, Vitest, and the Fraunces and Manrope fonts through `next/font/google`. The dataset `data/orders.csv` was supplied with the assessment. `docs/overview.png` is a screenshot of the running app.
-- **No Playwright or other browser test framework** was installed or used. Browser checks were performed through Chrome DevTools automation against the running dev and production servers.
+- **Tooling:** Chrome DevTools automation was used for manual browser verification, along with the Prisma CLI, Docker, npm and the Vercel CLI. No Playwright or other browser test framework was installed or used.
+
+### Estimated contribution split
+
+This is a rough estimate, not telemetry: about **80% AI-drafted implementation, boilerplate, tests and first-pass documentation**, and about **20% human direction, review, iteration, integration and verification**. The model drafted nearly every code file and paragraph in its first pass; my contribution was the brief, constraints, decisions and review passes that shaped and corrected that draft.
+
+**My part (candidate)**
+
+- Set the brief and constraints: Next.js App Router, TypeScript, Prisma, Supabase Postgres and Vercel; the supplied screenshots and CSV as the target; a full-width layout with reduced side margins; no emojis, em dashes or generated SVG decoration; and small checkpoint commits so the code stays explainable and editable by hand.
+- Chose the iteration priorities: clickable cross-filters with a clear reset state, explicit comparison windows, table-versus-KPI reconciliation and status pills, exact count and share tooltips, zero-match CSV handling, stored import counts, and exact-input KPI calculation popovers. Drove the review passes that caught and fixed issues in earlier drafts, including stale unsubmitted table search drafts and the hardcoded duplicate-row count.
+- Set the testing and deployment requirements: no Playwright, direct verification in Chrome through Chrome DevTools, a GitHub repository, a Supabase project and a live Vercel deployment. I own the final submission and can explain or edit each file in the interview.
+
+**Model's part (OpenCode, DeepSeek V4.1 Flash)**
+
+- Drafted the implementation: Prisma schema, migrations and seed; CSV validation; domain modules for dates, time slots, metrics, chart data, table sorting, URL state and CSV; server queries; the export route; React components; responsive CSS; and the Vitest suite.
+- Executed the verification and deployment steps under my direction: lint, typecheck, tests, production build, Chrome DevTools sessions, Supabase migrations and seed, and the Vercel deployment.
+- Drafted this README from the brief, the review notes and the implementation details, including the decisions, limitations and this attribution section.
 
 ## Scripts
 
