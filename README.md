@@ -146,7 +146,8 @@ Notes on the delta calculation:
   - Default 2026 view: the table holds 4,202 orders; the Orders KPI counts 3,573 Delivered + Shipped orders.
 - Columns: Order, Ordered, Channel, Category, City, Units, Amount, Status, Delivered. Every column is sortable via the header link; Amount, Status and Delivered are the most useful for review. Missing delivery dates always sort last.
 - Status pills (`All`, `Delivered`, `Shipped`, `Returned`, `Cancelled`) show counts over the current dashboard selection and search, and toggle the status filter. They stay in sync with the status dropdown.
-- Search matches an order ID substring, case-insensitively. Pagination shows 8 rows per page with a compact page list.
+- Search matches an order ID substring, case-insensitively. Search applies on Enter or the search button. An unsubmitted draft is discarded as soon as any applied filter, status, sort or page changes, so the box never shows text that is not reflected in the table.
+- Pagination shows 8 rows per page with a compact page list.
 - When no rows match, the table shows an empty state with a button to clear the search and status, or to reset all filters if there are no table-specific filters. CSV export is disabled in that state.
 
 ### CSV export
@@ -163,6 +164,7 @@ Notes on the delta calculation:
   - 25 imported orders have a blank city. They are stored as `NULL`, displayed as `Not recorded`, and can be filtered with `Unknown`.
   - A repeated order ID with different values, or any invalid field (bad ID, bad date, unknown status, delivery before order, non-integer units or amount, missing channel or category), aborts the import with the row number.
 - Order dates run from 1 Jan 2025 to 31 Dec 2026.
+- The seed also upserts a one-row summary into `import_reports` (source rows, imported orders, duplicates skipped, orders with a blank city). The page footer reads the duplicate and blank-city counts from that row, so the copy shown to reviewers cannot drift from the imported file. If the row is missing, the footer falls back to wording without counts.
 - `ordered_at` is stored as the supplied wall-clock India date and time, in UTC-shaped timestamp columns without timezone conversion. `delivered_on` is a calendar date. All display and grouping use those stored components, so the dashboard shows the same dates and times the CSV contains regardless of server timezone.
 - Default 2026 view: 4,202 all-status orders, 3,573 Delivered + Shipped orders, and ₹1.61 Cr of Delivered + Shipped revenue.
 
@@ -247,7 +249,7 @@ Browser behavior was checked manually in Chrome through Chrome DevTools automati
 | Chart data builders | `src/lib/domain/charts.ts`, `src/lib/domain/constants.ts` |
 | Table filter, sort, pagination | `src/lib/domain/table.ts` |
 | CSV import and export | `src/lib/domain/import.ts`, `src/lib/domain/export.ts` |
-| Database access | `src/lib/server/orders.ts`, `src/lib/server/db.ts`, `prisma/schema.prisma`, `prisma/seed.ts` |
+| Database access | `src/lib/server/orders.ts` (including `getImportReport`), `src/lib/server/db.ts`, `prisma/schema.prisma`, `prisma/seed.ts`, `prisma/migrations` |
 | Page composition | `src/app/page.tsx` |
 | Filters and active chips | `src/components/filter-bar.tsx`, `src/components/active-filters.tsx` |
 | Charts | `src/components/revenue-by-month-chart.tsx`, `category-revenue.tsx`, `orders-by-channel-chart.tsx`, `order-heatmap.tsx` |
