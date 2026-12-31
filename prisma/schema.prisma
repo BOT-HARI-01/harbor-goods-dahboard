@@ -1,0 +1,35 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum OrderStatus {
+  Delivered
+  Shipped
+  Returned
+  Cancelled
+}
+
+model Order {
+  id          Int         @id @default(autoincrement())
+  orderId     String      @unique @map("order_id")
+  orderedAt   DateTime    @map("ordered_at") @db.Timestamp(0)
+  channel     String
+  category    String
+  city        String?
+  units       Int
+  amountInr   Int         @map("amount_inr")
+  status      OrderStatus
+  deliveredOn DateTime?   @map("delivered_on") @db.Date
+
+  @@index([orderedAt])
+  @@index([channel, orderedAt])
+  @@index([category, orderedAt])
+  @@index([city, orderedAt])
+  @@map("orders")
+}
