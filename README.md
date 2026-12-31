@@ -1,6 +1,8 @@
 # Harbor Goods Sales Dashboard
 
-A take-home sales dashboard for Harbor Goods, built with Next.js App Router, TypeScript, Prisma and PostgreSQL, ready for Supabase and Vercel.
+A take-home sales dashboard for Harbor Goods, built with Next.js App Router, TypeScript, Prisma and PostgreSQL, deployed on Vercel with Supabase.
+
+**Live demo:** https://harbor-goods-dashboard.vercel.app
 
 The dashboard is server-rendered and fully URL-driven: every filter, chart cross-filter, table sort, search and page is shareable. It shows period-over-period KPIs, revenue and order charts, an interactive weekday-by-hour heatmap, a sortable orders table and a CSV export that follows the current view.
 
@@ -59,7 +61,7 @@ The seed command prints a summary and is safe to rerun: it replaces the `orders`
 
 ## Deploy to Supabase and Vercel
 
-The app was developed and verified against local PostgreSQL. These are the steps to run the same code against Supabase and Vercel.
+The live demo at https://harbor-goods-dashboard.vercel.app runs on Vercel Functions in Tokyo (`hnd1`) against a Supabase PostgreSQL database in `ap-northeast-1`. These are the steps to reproduce that setup on your own accounts.
 
 ### 1. Supabase
 
@@ -197,7 +199,7 @@ The Vitest suite covers the pure domain layer:
 - `tests/domain/time.test.ts`: weekday and hour helpers, slot validation, slot filtering, combined chart scopes
 - `tests/domain/format.test.ts`: INR formatting, percentages, shares, date range labels, comparison descriptions
 
-Browser behavior was checked manually in Chrome through Chrome DevTools automation at 1366, 1440, 1920 and 390 px widths, against both the dev server and a production build. Checked flows include each chart cross-filter and toggle-off, active chips and reset, status pills and dropdown sync, sorting on Amount, Status and Delivered, zero-match search, filtered and zero-match export responses, the 2025 and All dates comparison states, and the KPI calculation popovers on hover and keyboard focus at desktop and mobile widths. There is no Playwright dependency.
+Browser behavior was checked manually in Chrome through Chrome DevTools automation at 1366, 1440, 1920 and 390 px widths, against the dev server, a local production build and the live Vercel deployment. Checked flows include each chart cross-filter and toggle-off, active chips and reset, status pills and dropdown sync, sorting on Amount, Status and Delivered, zero-match search, filtered and zero-match export responses, the 2025 and All dates comparison states, and the KPI calculation popovers on hover and keyboard focus at desktop and mobile widths. There is no Playwright dependency.
 
 ## Key decisions
 
